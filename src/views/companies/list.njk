@@ -41,6 +41,10 @@
           {{ attr.label }}
         </label>
       {% endfor %}
+      <label class="checkbox-label" title="Keeps companies whose value for a ticked option hasn't been filled in yet, so only a definite No is hidden.">
+        <input type="checkbox" name="includeUnknown" value="true" {% if selected.includeUnknown %}checked{% endif %}>
+        Include Unknown <br>(only exclude No)
+      </label>
     {% endif %}
 
     {% set excludeFilters = excludeAttributes.concat(excludeReports) %}

@@ -401,11 +401,15 @@ label {
   margin-left: 12px;
 }
 
-/* A checkbox is a field like any other — the same space after it as any label
+/* Box and text side by side, so a label that wraps keeps its later lines under
+   the first word rather than under the box.
+   A checkbox is a field like any other — the same space after it as any label
    (see `label`) — except inside a list of them, where they sit close together:
    any checkbox followed by another, and every country in the region picker. */
 .checkbox-label {
-  display: block;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-weight: normal;
   font-size: 0.85rem;
 }
@@ -416,7 +420,8 @@ label {
 }
 
 .checkbox-label input {
-  margin-right: 6px;
+  flex: none;
+  margin: 0;
 }
 
 /* "Sort by" above the search results: label and dropdowns on one line. */

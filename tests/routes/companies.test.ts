@@ -168,6 +168,14 @@ describe('browsing and searching', () => {
     const names = resultNames((await new TestClient(baseUrl).get('/?hiresRemote=true')).text);
     assert.ok(names.includes('Umbrella Labs'));
     assert.ok(!names.includes('Stark Industries'));
+    assert.ok(!names.includes('Ghostly Corp'), 'Unknown is left out by default');
+  });
+
+  test('a require filter can keep companies whose value is still unknown', async () => {
+    const names = resultNames((await new TestClient(baseUrl).get('/?hiresRemote=true&includeUnknown=true')).text);
+    assert.ok(names.includes('Umbrella Labs'));
+    assert.ok(names.includes('Ghostly Corp'), 'Unknown stays in');
+    assert.ok(!names.includes('Stark Industries'), 'a definite No is still hidden');
   });
 
   test('excluding companies that post ghost jobs', async () => {

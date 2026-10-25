@@ -126,6 +126,8 @@ companiesRouter.get('/', async (req, res) => {
   const selectedIndustries = parseQueryList(req.query.industry).map(Number).filter((n) => !Number.isNaN(n));
   const selectedSize = typeof req.query.size === 'string' ? req.query.size : '';
   const selectedExclusions = parseQueryList(req.query.exclude);
+  // With this on, a ticked require filter also keeps companies whose value is still Unknown, so only a definite No drops out.
+  const includeUnknown = req.query.includeUnknown === 'true';
 
   const conditions: (SQL | undefined)[] = [];
 
@@ -156,7 +158,7 @@ companiesRouter.get('/', async (req, res) => {
     const column = companies[attr.key];
     if (attr.filter === 'require') {
       const raw = req.query[attr.key];
-      if (raw === 'true') conditions.push(eq(column, true));
+      if (raw === 'true') conditions.push(includeUnknown ? or(eq(column, true), isNull(column)) : eq(column, true));
       if (raw === 'false') conditions.push(eq(column, false));
     } else if (attr.filter === 'exclude' && selectedExclusions.includes(attr.key)) {
       // Hides only a definite Yes — Unknown stays in.
@@ -233,6 +235,7 @@ companiesRouter.get('/', async (req, res) => {
       industries: selectedIndustries,
       size: selectedSize,
       exclude: selectedExclusions,
+      includeUnknown,
       sort,
       order,
       query: req.query,
