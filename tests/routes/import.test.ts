@@ -76,7 +76,7 @@ describe('importing companies from CSV', () => {
     ].join('\n');
     const res = await admin.post('/import', { csv });
     assert.equal(res.status, 200);
-    assert.match(res.text, /Added 3 of 4\./);
+    assert.match(res.text, /Added 3 and updated 0, of 4 rows\./);
 
     const acme = await findCompany('Acme');
     assert.ok(res.text.includes(`<a href="/companies/${acme?.id}">Acme</a>`), 'an added company links to its page');
@@ -95,6 +95,24 @@ describe('importing companies from CSV', () => {
 
     assert.equal(await findCompany('Initech'), undefined);
     assert.match(res.text, /Initech — <span class="error">Unknown location &quot;Atlantis&quot;\.<\/span>/);
+  });
+
+  test("a row for a company that's already here fills in only its blanks", async () => {
+    await admin.post('/import', { csv: 'name,websiteUrl,hiresRemote\nFill Me,fillme.com,no' });
+    const id = (await findCompany('Fill Me'))!.id;
+
+    const csv = 'name,websiteUrl,careersUrl,employeeSizeRange,hiresRemote\nRenamed,https://www.fillme.com,fillme.com/jobs,11-50,yes';
+    const res = await admin.post('/import', { csv });
+    assert.match(res.text, /Added 0 and updated 1, of 1 rows\./);
+    assert.ok(res.text.includes(`<a href="/companies/${id}">Fill Me</a> —`), 'links to the company it updated');
+    assert.match(res.text, /careersUrl, employeeSizeRange updated/);
+
+    const company = await findCompany('Fill Me');
+    assert.equal(company?.careersUrl, 'https://fillme.com/jobs');
+    assert.equal(company?.employeeSizeRange, '11-50');
+    assert.equal(company?.hiresRemote, false, 'an answer already set is never overwritten');
+
+    assert.match((await admin.post('/import', { csv })).text, /already here, with nothing missing/);
   });
 
   test('a header row with an unknown column is rejected before anything is imported', async () => {

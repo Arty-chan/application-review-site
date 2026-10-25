@@ -5,14 +5,17 @@
 <h1>Import</h1>
 
 {% if csvImport.results %}
-  <p>Added {{ csvImport.results | selectattr('ok') | length }} of {{ csvImport.results.length }}.</p>
+  <p>Added {{ csvImport.added }} and updated {{ csvImport.updated }}, of {{ csvImport.results.length }} rows.</p>
   <ul>
     {% for result in csvImport.results %}
       <li>
-        {% if result.ok %}
-          <a href="/companies/{{ result.id }}">{{ result.name }}</a> — added
-        {% else %}
+        {% if result.status == 'failed' %}
           {{ result.name }} — <span class="error">{{ result.error }}</span>
+        {% else %}
+          <a href="/companies/{{ result.id }}">{{ result.name }}</a> —
+          {% if result.status == 'added' %}added
+          {% elif result.status == 'updated' %}{{ result.updated | join(', ') }} updated
+          {% else %}already here, with nothing missing that this row has{% endif %}
         {% endif %}
       </li>
     {% endfor %}
@@ -24,6 +27,10 @@
     one company per row. Only <code>name</code> and <code>websiteUrl</code> are
     required — leave out any other column, or leave its cells blank. Columns can
     be in any order.
+  </p>
+  <p>
+    A row whose website matches a company that's already here fills in that
+    company's missing details instead — it never changes ones already set.
   </p>
 
   <table>

@@ -12,12 +12,14 @@ import { visibilityOf, canViewSetting, visibleAttributes } from '../lib/visibili
 import {
   companyAttributes, importPageSetting, exportSetting, companyNotesSetting,
 } from '../config/company-attributes.js';
-import { saveCompany } from './companies.js';
+import { normalizeUrl, registrableDomain } from '../lib/domain.js';
+import { saveCompany, companyFormValues } from './companies.js';
 
 export const importRouter = Router();
 
 // The Import page: bulk-adds companies from pasted CSV — a header row naming
-// the columns, then one company per row. Each row is turned into the same fields
+// the columns, then one company per row. A row whose website matches a company
+// already here fills in that company's blanks instead (see fillBlanks). Each row is turned into the same fields
 // the add-company form submits and saved with saveCompany() — so imported
 // companies are validated and saved exactly like ones added by hand, each row in
 // its own transaction. Admins can also export every company there, in the same
@@ -143,14 +145,42 @@ function rowToForm(row: Row, locations: Map<string, string[] | null>, industryNa
 
 interface ImportResult {
   name: string;
-  ok: boolean;
+  status: 'added' | 'updated' | 'unchanged' | 'failed';
   id?: number;
+  /** The columns filled in, for a company that was already here. */
+  updated?: string[];
   error?: string;
 }
 
 /** What the Import page shows after an import: why the CSV couldn't be used
  * (alongside it, to fix), or how each row went. */
-export type ImportOutcome = { csv: string; error: string } | { results: ImportResult[] };
+export type ImportOutcome =
+  | { csv: string; error: string }
+  | { results: ImportResult[]; added: number; updated: number };
+
+/** For a company that's already here: its current values with the blanks filled
+ * from the row — only columns the row has a value in, the company has nothing
+ * in yet, and the importer could set by hand — and which columns those were.
+ * Name and website are never changed. */
+function fillBlanks(current: Record<string, string | string[]>, row: Row, rowForm: Record<string, unknown>, columns: string[]) {
+  const filled: Record<string, unknown> = { ...current };
+  const updated: string[] = [];
+  for (const column of columns) {
+    if (!row[column] || column === 'name' || column === 'websiteUrl') continue;
+    if (column === 'location') {
+      if (current.countries.length > 0) continue;
+      filled.countries = rowForm.countries;
+    } else if (column === 'industry') {
+      if (current.industries.length > 0) continue;
+      filled.newIndustry = rowForm.newIndustry;
+    } else {
+      if (current[column] !== '') continue;
+      filled[column] = rowForm[column];
+    }
+    updated.push(column);
+  }
+  return { filled, updated };
+}
 
 export async function importCompanies(csv: string, user: CurrentUser): Promise<ImportOutcome> {
   let rows: string[][];
@@ -166,13 +196,39 @@ export async function importCompanies(csv: string, user: CurrentUser): Promise<I
   const locations = locationLookup(await getRegionTree());
   const industryName = await industryNamer();
 
-  const results: ImportResult[] = records.map((record) => {
+  const columns = visibleColumns(user);
+
+  const results: ImportResult[] = [];
+  for (const record of records) {
     const row: Row = Object.fromEntries(header.map((column, i) => [column, record[i]]));
+    const name = row.name || '(no name)';
     const prepared = rowToForm(row, locations, industryName);
-    const saved = prepared.ok ? saveCompany(prepared.form, user) : prepared;
-    return { name: row.name || '(no name)', ...saved };
-  });
-  return { results };
+    if (!prepared.ok) {
+      results.push({ name, status: 'failed', error: prepared.error });
+      continue;
+    }
+
+    // The same match that stops a company being added twice: its website.
+    const domain = row.websiteUrl ? registrableDomain(normalizeUrl(row.websiteUrl)) : null;
+    const existing = domain ? await db.query.companies.findFirst({ where: eq(companies.websiteDomain, domain) }) : undefined;
+    if (!existing) {
+      const saved = saveCompany(prepared.form, user);
+      results.push(saved.ok ? { name, status: 'added', id: saved.id } : { name, status: 'failed', error: saved.error });
+      continue;
+    }
+
+    const { filled, updated } = fillBlanks(await companyFormValues(existing), row, prepared.form, columns);
+    if (updated.length === 0) {
+      results.push({ name: existing.name, status: 'unchanged', id: existing.id });
+      continue;
+    }
+    const saved = saveCompany(filled, user, existing.id);
+    results.push(saved.ok
+      ? { name: existing.name, status: 'updated', id: existing.id, updated }
+      : { name, status: 'failed', error: saved.error });
+  }
+  const tally = (status: ImportResult['status']) => results.filter((r) => r.status === status).length;
+  return { results, added: tally('added'), updated: tally('updated') };
 }
 
 // ---------- Export ----------
@@ -234,8 +290,9 @@ importRouter.post('/import', requireImportAccess, async (req, res) => {
   renderImportPage(res, req.currentUser!, await importCompanies(parsed.data.csv, req.currentUser!));
 });
 
-/** The columns someone can export: without the attributes or notes hidden from them. */
-function exportableColumns(user: CurrentUser): string[] {
+/** The columns someone can see, so export or fill in: without the attributes or
+ * notes hidden from them. */
+function visibleColumns(user: CurrentUser): string[] {
   const visible = new Set(visibleAttributes(user).map((a) => a.key));
   const hidden = [
     ...companyAttributes.filter((a) => !visible.has(a.key)).map((a) => a.key),
@@ -245,5 +302,5 @@ function exportableColumns(user: CurrentUser): string[] {
 }
 
 importRouter.get('/import/export.csv', requireExportAccess, async (req, res) => {
-  res.attachment('companies.csv').send(await companiesCsv(exportableColumns(req.currentUser!)));
+  res.attachment('companies.csv').send(await companiesCsv(visibleColumns(req.currentUser!)));
 });

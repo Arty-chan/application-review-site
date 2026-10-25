@@ -382,23 +382,29 @@ companiesRouter.post('/companies', requireAuth, async (req, res) => {
   res.redirect(`/companies/${saved.id}`);
 });
 
+/** A company's current values, as the add/edit form submits them — so saving
+ * them back unchanged changes nothing. Also used by the CSV import. */
+export async function companyFormValues(company: typeof companies.$inferSelect): Promise<Record<string, string | string[]>> {
+  const own = (await loadCompanyMeta([company.id], undefined)).get(company.id)!;
+  return {
+    name: company.name,
+    websiteUrl: company.websiteUrl,
+    careersUrl: company.careersUrl ?? '',
+    employeeSizeRange: company.employeeSizeRange ?? '',
+    generalNotes: company.generalNotes ?? '',
+    // Tri-state attributes as the form's select values: 'true', 'false', or '' (unknown).
+    ...Object.fromEntries(companyAttributes.map((a) => [a.key, String(company[a.key] ?? '')])),
+    countries: own.countries.map((c) => c.code),
+    industries: own.industries.map((i) => String(i.id)),
+  };
+}
+
 companiesRouter.get('/companies/:id/edit', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   const company = await db.query.companies.findFirst({ where: eq(companies.id, id) });
   if (!company) return res.status(404).render('errors/404');
 
-  const own = (await loadCompanyMeta([id], req.currentUser)).get(id)!;
-
-  await renderCompanyForm(res, req.currentUser!, {
-    companyId: id,
-    values: {
-      ...company,
-      // Tri-state attributes as the form's select values: 'true', 'false', or '' (unknown).
-      ...Object.fromEntries(companyAttributes.map((a) => [a.key, String(company[a.key] ?? '')])),
-      countries: own.countries.map((c) => c.code),
-      industries: own.industries.map((i) => String(i.id)),
-    },
-  });
+  await renderCompanyForm(res, req.currentUser!, { companyId: id, values: await companyFormValues(company) });
 });
 
 companiesRouter.post('/companies/:id', requireAuth, async (req, res) => {
