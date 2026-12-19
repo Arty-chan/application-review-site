@@ -14,10 +14,20 @@ Functionally complete for a first local run-through: auth (invite-only
 registration, login, password reset), companies (add/edit/search/filter/sort),
 reviews (add/edit/delete/flag), favorites, account management (self-service
 and admin-on-behalf-of), an Admin page (`/admin`) for flag moderation, adding
-users and choosing who can see what, and an Import page (`/import`) for adding
-companies from pasted CSV and exporting them as CSV (each admins only unless
-the Admin page opens it to all members) are all built and have been
-exercised end to end against a real database.
+users and choosing who can see and do what, and an Import page (`/import`) for
+adding companies from pasted CSV and exporting them as CSV (who can use each is
+set on the Admin page) are all built and have been exercised end to end against
+a real database.
+
+There are three roles, each able to do everything the one before it can.
+**Contributors** can write, edit and delete their own reviews, flag reviews and
+keep favorites; **editors** can also edit companies (including filling in a
+company's details by importing); **admins** can also delete companies, edit or
+delete anyone's review, deal with flags, manage users and industries, and
+change the Admin page's settings. Those settings decide who can see each kind
+of information (members' names included), who can add, import and export
+companies, and who can invite people. Whoever can invite someone chooses their
+role: their own, or a lower one.
 
 ## Local setup
 
@@ -65,12 +75,13 @@ cancelling are both fine, since the site is only used on localhost.)
 
 ### Trying it out
 
-Log in with the admin account you just created. From there: use **Add user**
-on the **Admin** page (in the nav bar) to make a second, regular account with
-a password you pick, then log in as it in a private window to see the
-regular-user experience. Add a company, leave a review, try the search
-filters. With `RESEND_API_KEY` left empty, no email is sent — invite, reset
-and verify links are printed in the `npm run dev` console instead.
+Log in with the admin account you just created. Add a company, leave a review,
+try the search filters. Then use **Add user** on the **Admin** page (in the nav
+bar) to make a second account with a password you pick, and log in as it in a
+private window to see the site as someone with that role (what they can see
+and do partly depends on the Admin page's settings). With `RESEND_API_KEY` left
+empty, no email is sent — invite, reset and verify links are printed in the
+`npm run dev` console instead.
 
 ### Starting over
 
@@ -108,8 +119,9 @@ migrations applied fresh per test file — not mocks. They never touch
   cover the main flow of each feature: login/logout, password reset, invites,
   the Admin page (adding users, visibility settings), adding/editing/searching/
   sorting/deleting companies, CSV import, reviews (including who can read
-  them), flags, no-reply reports, favorites, account settings and roles — plus
-  the basic permission checks (signed-out visitors, other users, non-admins).
+  them), flags, no-reply reports, favorites, account settings and roles (what
+  each one can do, and who they can invite) — plus the basic permission checks
+  (signed-out visitors, other users, non-admins).
 
 The route tests deliberately stick to the standard paths rather than edge
 cases. Note the login rate limiter (10 attempts per 15 minutes) applies in
@@ -185,12 +197,13 @@ src/
                                 password length, and the longest display name.
     company-attributes.ts      Registry of company attributes (tri-state tags like
                                 "Posts ghost jobs"), review reports ("No reply
-                                after application"), company notes, and the
-                                reviews themselves, with each one's default
-                                visibility. Admins choose who sees each one on
-                                the Admin page (saved in the database — see
-                                lib/visibility.ts). Reviewers' names are always
-                                signed-in only ("[Masked]" otherwise).
+                                after application"), company notes, the
+                                reviews themselves, members' names, and who can
+                                add, import and export companies and invite
+                                people, with each one's default setting:
+                                everyone, or the lowest role allowed. Admins
+                                choose each one on the Admin page (saved in the
+                                database — see lib/visibility.ts).
   lib/                         Framework-agnostic logic: passwords, tokens, email,
                                 sessions, the shared account-form rules, who can
                                 see what, domain normalization, region tree helpers

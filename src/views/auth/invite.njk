@@ -10,6 +10,20 @@
       <label>Email
         <input class="input" type="email" name="email" required autofocus>
       </label>
+      {% if roleChoices.length > 1 %}
+        <label>Role
+          <select name="role" class="input">
+            {% for role in roleChoices %}<option value="{{ role }}">{{ role }}</option>{% endfor %}
+          </select>
+        </label>
+        <p class="note">
+          Contributors can write reviews. Editors can also edit companies.
+          {%- if 'admin' in roleChoices %} Admins can also manage users and the site's settings.{% endif %}
+          What else each role can see and do depends on the site's settings.
+        </p>
+      {% else %}
+        <p class="note">They'll join as a {{ roleChoices[0] }}.</p>
+      {% endif %}
       <button class="btn" type="submit">Send invite</button>
     </form>
   </div>

@@ -5,7 +5,7 @@ import { db } from '../db/client.js';
 import { reviews, companies, users, reviewFlags } from '../db/schema.js';
 import { requireAuth, requireReviewOwnerOrAdmin, type Review } from '../middleware/auth.js';
 import { sendFlagNotification } from '../lib/email.js';
-import { reviewReports, reviewsSetting } from '../config/company-attributes.js';
+import { reviewReports, reviewsSetting, memberNamesSetting } from '../config/company-attributes.js';
 import { visibilityOf } from '../lib/visibility.js';
 
 export const reviewsRouter = Router();
@@ -40,7 +40,8 @@ function parseJobProcessDate(input: string | undefined): Date {
 async function renderReviewForm(res: Response, review: Review, error?: string) {
   const company = await db.query.companies.findFirst({ where: eq(companies.id, review.companyId) });
   res.status(error ? 400 : 200).render('reviews/edit', {
-    company, review, error, reviewReports, reviewVisibility: visibilityOf(reviewsSetting),
+    company, review, error, reviewReports,
+    reviewVisibility: visibilityOf(reviewsSetting), nameVisibility: visibilityOf(memberNamesSetting),
   });
 }
 

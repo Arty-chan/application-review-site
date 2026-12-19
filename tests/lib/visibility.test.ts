@@ -7,7 +7,7 @@ import {
 } from '../../src/lib/visibility.js';
 
 const anonymous = undefined;
-const user = { role: 'user' as const };
+const contributor = { role: 'contributor' as const };
 const admin = { role: 'admin' as const };
 
 before(async () => {
@@ -21,10 +21,10 @@ describe('visibility settings', () => {
   });
 
   test("an admin's choice replaces the default, and can be changed again", () => {
-    saveVisibility({ hiresRemote: 'user', reviews: 'admin' });
+    saveVisibility({ hiresRemote: 'contributor', reviews: 'admin' });
     assert.ok(!visibleAttributes(anonymous).some((a) => a.key === 'hiresRemote'));
-    assert.ok(visibleAttributes(user).some((a) => a.key === 'hiresRemote'));
-    assert.deepEqual([anonymous, user, admin].map((v) => canViewSetting(reviewsSetting, v)), [false, false, true]);
+    assert.ok(visibleAttributes(contributor).some((a) => a.key === 'hiresRemote'));
+    assert.deepEqual([anonymous, contributor, admin].map((v) => canViewSetting(reviewsSetting, v)), [false, false, true]);
 
     saveVisibility({ hiresRemote: 'public', reviews: 'public' });
     assert.ok(visibleAttributes(anonymous).some((a) => a.key === 'hiresRemote'));

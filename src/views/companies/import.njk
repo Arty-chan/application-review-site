@@ -29,8 +29,13 @@
     be in any order.
   </p>
   <p>
-    A row whose website matches a company that's already here fills in that
-    company's missing details instead — it never changes ones already set.
+    {% if canFillIn %}
+      A row whose website matches a company that's already here fills in that
+      company's missing details instead — it never changes ones already set.
+    {% else %}
+      A row whose website matches a company that's already here is skipped:
+      only editors and admins can fill in a company's missing details.
+    {% endif %}
   </p>
 
   <table>

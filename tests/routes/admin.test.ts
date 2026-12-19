@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
 import { db } from '../../src/db/client.js';
 import { companies, reviews, industries, companyIndustries } from '../../src/db/schema.js';
-import { currentVisibility } from '../../src/lib/visibility.js';
+import { currentVisibility, visibilityGroups } from '../../src/lib/visibility.js';
 import { startServer, TestClient, createUser, TEST_PASSWORD } from '../helpers/http.js';
 
 let baseUrl: string;
@@ -46,6 +46,14 @@ describe('the Admin page', () => {
 });
 
 describe('visibility settings', () => {
+  test('until an admin saves them, each dropdown shows its default', async () => {
+    const page = (await admin.get('/admin')).text;
+    for (const setting of visibilityGroups.flatMap((g) => g.settings)) {
+      const selected = page.match(new RegExp(`name="${setting.key}"[\\s\\S]*?<option value="([^"]+)" selected`))?.[1];
+      assert.equal(selected, setting.defaultVisibility, `${setting.label} should show its default`);
+    }
+  });
+
   test('saving them changes who can see what, straight away', async () => {
     const [company] = await db.insert(companies).values({
       name: 'Settings Co', websiteUrl: 'https://settings.example', websiteDomain: 'settings.example', updatedAt: new Date(),
@@ -57,7 +65,7 @@ describe('visibility settings', () => {
     const anonymous = new TestClient(baseUrl);
     assert.match((await anonymous.get(`/companies/${company.id}`)).text, /A review to hide/);
 
-    const res = await admin.post('/admin/settings', settingsForm({ reviews: 'user' }));
+    const res = await admin.post('/admin/settings', settingsForm({ reviews: 'contributor' }));
     assert.equal(res.status, 200);
     assert.match(res.text, /Settings saved\./);
     assert.doesNotMatch((await anonymous.get(`/companies/${company.id}`)).text, /A review to hide/);
@@ -70,6 +78,30 @@ describe('visibility settings', () => {
     const res = await admin.post('/admin/settings', settingsForm({ reviews: 'everyone' }));
     assert.equal(res.status, 400);
     assert.equal(currentVisibility().get('reviews'), 'public');
+  });
+
+  test("exporting can't be open to more people than the Import page", async () => {
+    const res = await admin.post('/admin/settings', settingsForm({ importPage: 'admin', exportCompanies: 'editor', reviews: 'contributor' }));
+    assert.equal(res.status, 400);
+    assert.match(res.text, /Nothing was saved\. Export companies can.{1,6}t be open to more people than the Import page/);
+    assert.equal(currentVisibility().get('exportCompanies'), 'admin', 'nothing is saved');
+    assert.equal(currentVisibility().get('reviews'), 'public');
+    // The choices just made are shown again, to fix rather than start over.
+    const selected = (name: string) => res.text.match(new RegExp(`name="${name}"[\\s\\S]*?<option value="([^"]+)" selected`))?.[1];
+    assert.equal(selected('exportCompanies'), 'editor');
+    assert.equal(selected('reviews'), 'contributor');
+
+    assert.equal((await admin.post('/admin/settings', settingsForm({ importPage: 'editor', exportCompanies: 'editor' }))).status, 200);
+    assert.equal(currentVisibility().get('exportCompanies'), 'editor');
+    await admin.post('/admin/settings', settingsForm({ importPage: 'admin', exportCompanies: 'admin' }));
+  });
+
+  test("the Import page can't be open to more people than adding companies", async () => {
+    const res = await admin.post('/admin/settings', settingsForm({ addCompanies: 'admin', importPage: 'editor', exportCompanies: 'editor' }));
+    assert.equal(res.status, 400);
+    assert.match(res.text, /Nothing was saved\. The Import page can.{1,6}t be open to more people than Adding companies/);
+    assert.equal(currentVisibility().get('addCompanies'), 'editor', 'nothing is saved');
+    assert.equal(currentVisibility().get('importPage'), 'admin');
   });
 });
 
@@ -90,7 +122,7 @@ describe('company notes', () => {
 
     await admin.post('/admin/settings', settingsForm({ generalNotes: 'public' }));
     assert.match((await anonymous.get(`/companies/${company.id}`)).text, /An internal note/);
-    await admin.post('/admin/settings', settingsForm({ generalNotes: 'user' }));
+    await admin.post('/admin/settings', settingsForm({ generalNotes: 'contributor' }));
   });
 
   test("editing a company without being able to see its notes leaves them as they are", async () => {
@@ -104,7 +136,7 @@ describe('company notes', () => {
       assert.equal(saved?.name, 'Hidden Notes Co, renamed');
       assert.equal(saved?.generalNotes, 'An internal note');
     } finally {
-      await admin.post('/admin/settings', settingsForm({ generalNotes: 'user' }));
+      await admin.post('/admin/settings', settingsForm({ generalNotes: 'contributor' }));
     }
   });
 });

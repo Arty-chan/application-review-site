@@ -58,8 +58,7 @@
     </label>
     <label>Role
       <select name="role" class="input">
-        <option value="user" {% if addUser.values.role == 'user' %}selected{% endif %}>user</option>
-        <option value="admin" {% if addUser.values.role == 'admin' %}selected{% endif %}>admin</option>
+        {% for role in roles %}<option value="{{ role }}" {% if addUser.values.role == role %}selected{% endif %}>{{ role }}</option>{% endfor %}
       </select>
     </label>
     <button class="btn" type="submit">Add user</button>
@@ -67,8 +66,12 @@
 </div>
 
 <div class="card" id="settings">
-  <h3>Settings: who can see what</h3>
-  <p class="note">Changes apply as soon as they're saved.</p>
+  <h3>Settings: visibility and permissions</h3>
+  <p class="note">
+    Choosing a role lets in that role and every role above it: Contributor
+    includes editors and admins, and Editor includes admins. Changes apply as
+    soon as they're saved.
+  </p>
   {% if settings.message %}<p>{{ settings.message }}</p>{% endif %}
   {% if settings.error %}<p class="error">{{ settings.error }}</p>{% endif %}
   <form method="post" action="/admin/settings#settings">

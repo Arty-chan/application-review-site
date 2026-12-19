@@ -49,10 +49,10 @@
 
 <p class="note">
   Last updated {{ company.updatedAt | isoDate }}
-  {% if isAuthed and updatedByUser %}by {{ updatedByUser.displayName }}{% endif %}
+  {% if updatedByUser %}by {{ updatedByUser.displayName }}{% endif %}
 </p>
 
-{% if isAuthed %}
+{% if hasRole(currentUser, 'editor') %}
   <div class="actions">
     <a href="/companies/{{ company.id }}/edit" class="btn btn-secondary">Edit company</a>
     {% if currentUser.role == 'admin' %}
@@ -71,7 +71,7 @@
 {% if isAuthed and not myReview %}
   <form method="post" action="/companies/{{ company.id }}/reviews" class="card">
     <input type="hidden" name="_csrf" value="{{ csrfToken }}">
-    {{ m.reviewVisibilityNote(reviewVisibility) }}
+    {{ m.reviewVisibilityNote(reviewVisibility, nameVisibility, currentUser) }}
     {{ m.starRatingInput() }}
     <label>When did you go through this process?
       <input class="input" type="date" name="jobProcessDate" value="{{ today }}">
@@ -84,45 +84,45 @@
   </form>
 {% endif %}
 
-{% if canSeeReviews %}
-  {% for review in reviews %}
-    <div class="card">
-      <p>
-        <strong>{{ m.reviewRating(review.rating) }}</strong> — {{ review.authorName }}
-        <span class="note">(process: {{ review.jobProcessDate | isoDate }}, posted {{ review.createdAt | isoDate }}{% if review.editedAt %}, edited{% endif %})</span>
-      </p>
-      <p class="review-body">{{ review.comment }}</p>
-      <div class="tags">
-        {% for report in visibleReports %}{% if review[report.key] %}<span class="tag tag-warning">{{ report.label }}</span>{% endif %}{% endfor %}
-      </div>
-      {# Your own review (or any, for an admin) can be changed; anyone else's can be flagged. #}
-      {% if isAuthed %}
-        <div class="actions">
-          {% if review.userId == currentUser.id or currentUser.role == 'admin' %}
-            <a href="/companies/{{ company.id }}/reviews/{{ review.id }}/edit">Edit</a>
-            <form method="post" action="/companies/{{ company.id }}/reviews/{{ review.id }}/delete" class="inline-form" data-confirm="Delete this review?">
-              <input type="hidden" name="_csrf" value="{{ csrfToken }}">
-              <button class="btn-link" type="submit">Delete</button>
-            </form>
-          {% else %}
-            <details>
-              <summary>Flag</summary>
-              <form method="post" action="/reviews/{{ review.id }}/flag">
-                <input type="hidden" name="_csrf" value="{{ csrfToken }}">
-                <label>What's wrong with this review?
-                  <input class="input" type="text" name="comment" required>
-                </label>
-                <button class="btn btn-secondary" type="submit">Submit flag</button>
-              </form>
-            </details>
-          {% endif %}
-        </div>
-      {% endif %}
+{# Every review the viewer can see: all of them, or (when the Admin page keeps
+   reviews from their role) just their own. #}
+{% for review in reviews %}
+  <div class="card">
+    <p>
+      <strong>{{ m.reviewRating(review.rating) }}</strong> — {{ review.authorName }}
+      <span class="note">(process: {{ review.jobProcessDate | isoDate }}, posted {{ review.createdAt | isoDate }}{% if review.editedAt %}, edited{% endif %})</span>
+    </p>
+    <p class="review-body">{{ review.comment }}</p>
+    <div class="tags">
+      {% for report in visibleReports %}{% if review[report.key] %}<span class="tag tag-warning">{{ report.label }}</span>{% endif %}{% endfor %}
     </div>
-  {% else %}
-    <p class="note">No reviews yet.</p>
-  {% endfor %}
-{% endif %}
+    {# Your own review (or any, for an admin) can be changed; anyone else's can be flagged. #}
+    {% if isAuthed %}
+      <div class="actions">
+        {% if review.userId == currentUser.id or currentUser.role == 'admin' %}
+          <a href="/companies/{{ company.id }}/reviews/{{ review.id }}/edit">Edit</a>
+          <form method="post" action="/companies/{{ company.id }}/reviews/{{ review.id }}/delete" class="inline-form" data-confirm="Delete this review?">
+            <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+            <button class="btn-link" type="submit">Delete</button>
+          </form>
+        {% else %}
+          <details>
+            <summary>Flag</summary>
+            <form method="post" action="/reviews/{{ review.id }}/flag">
+              <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+              <label>What's wrong with this review?
+                <input class="input" type="text" name="comment" required>
+              </label>
+              <button class="btn btn-secondary" type="submit">Submit flag</button>
+            </form>
+          </details>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+{% else %}
+  {% if canSeeReviews %}<p class="note">No reviews yet.</p>{% endif %}
+{% endfor %}
 
 {% if not isAuthed %}
   <p>

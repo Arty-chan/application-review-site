@@ -16,7 +16,10 @@ import { accountRouter } from './routes/account.js';
 import { adminRouter } from './routes/admin.js';
 import { importRouter } from './routes/import.js';
 import { canViewSetting } from './lib/visibility.js';
-import { importPageSetting, type Viewer } from './config/company-attributes.js';
+import {
+  addCompaniesSetting, invitingSetting, importPageSetting, hasRole, isAtLeast, type Viewer,
+} from './config/company-attributes.js';
+import { roles } from './db/schema.js';
 import { SITE_NAME, PASSWORD_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from './config/site.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -52,8 +55,15 @@ app.set('view engine', 'njk');
 nunjucksEnv.addGlobal('siteName', SITE_NAME);
 nunjucksEnv.addGlobal('passwordMinLength', PASSWORD_MIN_LENGTH);
 nunjucksEnv.addGlobal('displayNameMaxLength', DISPLAY_NAME_MAX_LENGTH);
-// For the nav's Import link: the same check the Import page itself makes.
+// For the nav's links: the same checks the pages themselves make.
 nunjucksEnv.addGlobal('canUseImportPage', (viewer: Viewer) => canViewSetting(importPageSetting, viewer));
+nunjucksEnv.addGlobal('canAddCompany', (viewer: Viewer) => canViewSetting(addCompaniesSetting, viewer));
+nunjucksEnv.addGlobal('canInvite', (viewer: Viewer) => canViewSetting(invitingSetting, viewer));
+// Roles, lowest first, for the role dropdowns; and whether a viewer has a role or a higher one.
+nunjucksEnv.addGlobal('roles', roles);
+nunjucksEnv.addGlobal('hasRole', hasRole);
+// Whether one visibility level lets in nobody another doesn't (see the review form's note).
+nunjucksEnv.addGlobal('isAtLeast', isAtLeast);
 
 // Dates are shown as YYYY-MM-DD. In UTC on purpose: dates entered as a day (like
 // a review's process date) are stored as UTC midnight, so formatting them in the

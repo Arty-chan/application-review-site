@@ -5,6 +5,11 @@ import { relations } from 'drizzle-orm';
 // Users & Auth
 // ============================================================
 
+/** The roles, lowest first: each one can do everything the ones before it can.
+ * Admin settings name the lowest role allowed (see canView in
+ * src/config/company-attributes.ts). */
+export const roles = ['contributor', 'editor', 'admin'] as const;
+
 export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   email: text('email').notNull().unique(),
@@ -16,7 +21,10 @@ export const users = sqliteTable('users', {
   // Null until the invited user picks one at activation time (alongside their
   // password) — can't be required at insert time since the inviter doesn't choose it.
   displayName: text('display_name'),
-  role: text('role', { enum: ['user', 'admin'] }).notNull().default('user'),
+  // Drizzle fills in this default itself whenever an insert leaves the role
+  // out. The database's own DEFAULT is 'contributor' in databases made since
+  // roles were added, and still 'user' in older ones: see migration 0003.
+  role: text('role', { enum: roles }).notNull().default('contributor'),
   // Admins only: whether they get an email when a review is flagged.
   notifyOnFlags: integer('notify_on_flags', { mode: 'boolean' }).notNull().default(true),
   invitedBy: integer('invited_by').references((): any => users.id, { onDelete: 'set null' }),
@@ -69,7 +77,7 @@ export const countries = sqliteTable('countries', {
 // ============================================================
 // Industries
 // ============================================================
-// Fixed list, but any signed-in user can add a new one inline from the company form.
+// Fixed list, but anyone who can use the company form can add a new one inline from it.
 
 export const industries = sqliteTable('industries', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -93,10 +101,9 @@ export const companies = sqliteTable('companies', {
   careersUrl: text('careers_url'),
   employeeSizeRange: text('employee_size_range', { enum: employeeSizeRanges }),
 
-  // Free-text, view/edit for signed-in users and up — not public. Unlike the tri-state
-  // attributes below, this isn't a filterable tag, so it deliberately isn't part of the
-  // company-attributes.ts registry; it's gated the same simple way updatedBy is (checked
-  // directly in the view/route, not via the registry loop).
+  // Free-text. Who can read it is an Admin page setting: companyNotesSetting in
+  // company-attributes.ts (and the company form only shows it to them). Unlike
+  // the tri-state attributes below, it isn't a filterable tag.
   generalNotes: text('general_notes'),
 
   // Tri-state: true / false / null ("unknown"). SQLite's boolean mode stores 0/1/NULL
@@ -182,7 +189,7 @@ export const favorites = sqliteTable('favorites', {
 // no row uses its default from src/config/company-attributes.ts.
 export const visibilitySettings = sqliteTable('visibility_settings', {
   key: text('key').primaryKey(),
-  visibility: text('visibility', { enum: ['public', 'user', 'admin'] }).notNull(),
+  visibility: text('visibility', { enum: ['public', ...roles] }).notNull(),
 });
 
 // ============================================================

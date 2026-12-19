@@ -5,6 +5,7 @@ import { db } from '../../src/db/client.js';
 import { companies, companyCountries, companyIndustries, industries } from '../../src/db/schema.js';
 import { startServer, TestClient, createUser, seedReferenceData, TEST_PASSWORD } from '../helpers/http.js';
 import { saveVisibility } from '../../src/lib/visibility.js';
+import type { Role } from '../../src/config/company-attributes.js';
 
 let baseUrl: string;
 let close: () => Promise<void>;
@@ -14,14 +15,14 @@ let member: TestClient;
 before(async () => {
   ({ baseUrl, close } = await startServer());
   await seedReferenceData(); // EMEA (DE, FR), AMER (US); industries Software, Finance
-  [admin, member] = await Promise.all([signIn('admin'), signIn('user')]);
+  [admin, member] = await Promise.all([signIn('admin'), signIn('editor')]);
 });
 
 after(async () => {
   await close();
 });
 
-async function signIn(role: 'user' | 'admin') {
+async function signIn(role: Role) {
   const user = await createUser({ role });
   const client = new TestClient(baseUrl);
   await client.login(user.email, TEST_PASSWORD);
@@ -54,7 +55,7 @@ describe('importing companies from CSV', () => {
   });
 
   test('an admin setting opens it to every signed-in member', async () => {
-    saveVisibility({ importPage: 'user' });
+    saveVisibility({ importPage: 'editor' });
     try {
       const page = await member.get('/import');
       assert.equal(page.status, 200);
@@ -144,7 +145,7 @@ describe('exporting companies as CSV', () => {
   });
 
   test("an admin setting lets members export too, without what they can't see", async () => {
-    saveVisibility({ importPage: 'user', exportCompanies: 'user', generalNotes: 'admin' });
+    saveVisibility({ importPage: 'editor', exportCompanies: 'editor', generalNotes: 'admin' });
     try {
       assert.match((await member.get('/import')).text, /Export companies/);
       const res = await member.get('/import/export.csv');
@@ -153,7 +154,7 @@ describe('exporting companies as CSV', () => {
       assert.ok(header.startsWith('name,websiteUrl,'));
       assert.ok(!header.split(',').includes('generalNotes'), 'notes hidden from members are left out');
     } finally {
-      saveVisibility({ importPage: 'admin', exportCompanies: 'admin', generalNotes: 'user' });
+      saveVisibility({ importPage: 'admin', exportCompanies: 'admin', generalNotes: 'contributor' });
     }
   });
 });

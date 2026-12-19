@@ -5,7 +5,7 @@ import { db, transaction } from '../db/client.js';
 import {
   companies, companyCountries, companyIndustries, countries, industries, reviews, users, favorites, employeeSizeRanges,
 } from '../db/schema.js';
-import { requireAuth, type CurrentUser } from '../middleware/auth.js';
+import { requireLevel, requireEditor, type CurrentUser } from '../middleware/auth.js';
 import { normalizeUrl, registrableDomain } from '../lib/domain.js';
 import {
   getRegionTree, descendantCountryCodes, groupCountriesByRegion, summarizeCountryGroups, type RegionTreeNode,
@@ -13,7 +13,8 @@ import {
 import { pageLinks } from '../lib/pagination.js';
 import { findIndustryByName, industryNameOrder, INDUSTRY_NAME_MAX_LENGTH } from '../lib/industries.js';
 import {
-  companyAttributes, reviewReports, reviewsSetting, companyNotesSetting, type ReviewReportDef, MASKED_NAME,
+  companyAttributes, reviewReports, reviewsSetting, companyNotesSetting, addCompaniesSetting, memberNamesSetting,
+  type ReviewReportDef, MASKED_NAME,
 } from '../config/company-attributes.js';
 import { visibleAttributes, visibleReviewReports, visibilityOf, canViewSetting } from '../lib/visibility.js';
 
@@ -375,11 +376,15 @@ export function saveCompany(body: unknown, editor: CurrentUser, companyId?: numb
   });
 }
 
-companiesRouter.get('/companies/new', requireAuth, async (req, res) => {
+// Adding a company is for whoever the admin Settings allow; editing one is for
+// editors and up.
+const requireAddCompanyAccess = requireLevel(() => visibilityOf(addCompaniesSetting));
+
+companiesRouter.get('/companies/new', requireAddCompanyAccess, async (req, res) => {
   await renderCompanyForm(res, req.currentUser!);
 });
 
-companiesRouter.post('/companies', requireAuth, async (req, res) => {
+companiesRouter.post('/companies', requireAddCompanyAccess, async (req, res) => {
   const saved = saveCompany(req.body, req.currentUser!);
   if (!saved.ok) return renderCompanyForm(res, req.currentUser!, { error: saved.error, values: req.body });
   res.redirect(`/companies/${saved.id}`);
@@ -402,7 +407,7 @@ export async function companyFormValues(company: typeof companies.$inferSelect):
   };
 }
 
-companiesRouter.get('/companies/:id/edit', requireAuth, async (req, res) => {
+companiesRouter.get('/companies/:id/edit', requireEditor, async (req, res) => {
   const id = Number(req.params.id);
   const company = await db.query.companies.findFirst({ where: eq(companies.id, id) });
   if (!company) return res.status(404).render('errors/404');
@@ -410,7 +415,7 @@ companiesRouter.get('/companies/:id/edit', requireAuth, async (req, res) => {
   await renderCompanyForm(res, req.currentUser!, { companyId: id, values: await companyFormValues(company) });
 });
 
-companiesRouter.post('/companies/:id', requireAuth, async (req, res) => {
+companiesRouter.post('/companies/:id', requireEditor, async (req, res) => {
   const id = Number(req.params.id);
   const company = await db.query.companies.findFirst({ where: eq(companies.id, id) });
   if (!company) return res.status(404).render('errors/404');
@@ -436,22 +441,30 @@ companiesRouter.get('/companies/:id', async (req, res) => {
     ? !!await db.query.favorites.findFirst({ where: and(eq(favorites.userId, viewer.id), eq(favorites.companyId, id)) })
     : false;
 
-  // Who last edited the company is for signed-in users only.
-  const updatedByUser = isAuthed && company.updatedBy
+  // Members' names follow their own setting: who last edited the company, and
+  // each reviewer's name (anyone else gets MASKED_NAME) — except that everyone
+  // always sees their own name. Decided here so the names never reach their
+  // page at all.
+  const canSeeNames = canViewSetting(memberNamesSetting, viewer);
+  const updatedByUser = company.updatedBy && (canSeeNames || company.updatedBy === viewer?.id)
     ? await db.query.users.findFirst({ where: eq(users.id, company.updatedBy) })
     : null;
-  // Reviews follow their visibility setting. Reviewers' names are for
-  // signed-in users only: anyone else gets MASKED_NAME, decided here so the
-  // names never reach their page at all.
+  // Reviews follow their visibility setting — but anyone signed in always sees
+  // their own, to edit or delete it.
   const canSeeReviews = canViewSetting(reviewsSetting, viewer);
-  const companyReviews = canSeeReviews
+  const reviewsShown = canSeeReviews ? eq(reviews.companyId, id)
+    : viewer ? and(eq(reviews.companyId, id), eq(reviews.userId, viewer.id))
+    : null;
+  const companyReviews = reviewsShown
     ? (await db.query.reviews.findMany({
-      where: eq(reviews.companyId, id),
+      where: reviewsShown,
       orderBy: (r, { desc }) => [desc(r.createdAt)],
       with: { user: { columns: { displayName: true } } },
     })).map(({ user, deletedUserDisplayName, ...review }) => ({
       ...review,
-      authorName: isAuthed ? (user ? user.displayName : deletedUserDisplayName) : MASKED_NAME,
+      authorName: canSeeNames || review.userId === viewer?.id
+        ? (user ? user.displayName : deletedUserDisplayName)
+        : MASKED_NAME,
     }))
     : [];
 
@@ -466,6 +479,7 @@ companiesRouter.get('/companies/:id', async (req, res) => {
     canSeeReviews,
     canSeeNotes: canViewSetting(companyNotesSetting, viewer),
     reviewVisibility: visibilityOf(reviewsSetting),
+    nameVisibility: visibilityOf(memberNamesSetting),
     reviews: companyReviews,
     myReview: companyReviews.find((r) => r.userId === viewer?.id),
     today: new Date().toISOString().slice(0, 10),

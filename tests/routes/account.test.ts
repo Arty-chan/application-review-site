@@ -6,6 +6,7 @@ import { users, companies, reviews } from '../../src/db/schema.js';
 import { createToken } from '../../src/lib/tokens.js';
 import { startServer, TestClient, createUser, assertNoNestedForms, TEST_PASSWORD } from '../helpers/http.js';
 import { PASSWORD_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '../../src/config/site.js';
+import type { Role } from '../../src/config/company-attributes.js';
 
 let baseUrl: string;
 let close: () => Promise<void>;
@@ -29,7 +30,7 @@ after(async () => {
   await close();
 });
 
-async function signedIn(role: 'user' | 'admin' = 'user') {
+async function signedIn(role: Role = 'editor') {
   const user = await createUser({ role });
   const client = new TestClient(baseUrl);
   await client.login(user.email, TEST_PASSWORD);
@@ -153,12 +154,12 @@ describe('roles', () => {
     await admin.post(`/users/${target.id}/role`, { role: 'admin' });
     assert.equal((await db.query.users.findFirst({ where: eq(users.id, target.id) }))?.role, 'admin');
 
-    await admin.post(`/users/${target.id}/role`, { role: 'user' });
-    assert.equal((await db.query.users.findFirst({ where: eq(users.id, target.id) }))?.role, 'user');
+    await admin.post(`/users/${target.id}/role`, { role: 'editor' });
+    assert.equal((await db.query.users.findFirst({ where: eq(users.id, target.id) }))?.role, 'editor');
   });
 
   test('the last remaining admin cannot be demoted', async () => {
-    const res = await admin.post(`/users/${adminUser.id}/role`, { role: 'user' });
+    const res = await admin.post(`/users/${adminUser.id}/role`, { role: 'editor' });
     assert.equal(res.status, 400);
     assert.match(res.text, /Cannot remove the last remaining admin/);
   });
@@ -176,7 +177,7 @@ describe('roles', () => {
 
   test('regular users cannot change roles', async () => {
     assert.equal((await member.post(`/users/${memberUser.id}/role`, { role: 'admin' })).status, 403);
-    assert.equal((await db.query.users.findFirst({ where: eq(users.id, memberUser.id) }))?.role, 'user');
+    assert.equal((await db.query.users.findFirst({ where: eq(users.id, memberUser.id) }))?.role, 'editor');
   });
 });
 
@@ -194,7 +195,7 @@ describe('adding users', () => {
     const client = new TestClient(baseUrl);
     await client.login('added@example.test', 'added-password');
     assert.equal((await client.get('/admin')).status, 200, 'signed in, with the chosen role');
-    await db.update(users).set({ role: 'user' }).where(eq(users.id, added.id)); // keep adminUser the only admin
+    await db.update(users).set({ role: 'editor' }).where(eq(users.id, added.id)); // keep adminUser the only admin
   });
 
   test('regular users cannot add users', async () => {

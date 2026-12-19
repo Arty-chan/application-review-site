@@ -165,7 +165,7 @@ accountRouter.post('/users/:id/role', requireAdmin, requireSelfOrAdmin, async (r
   const parsed = updateRoleSchema.safeParse(req.body);
   if (!parsed.success) return res.redirect(`/users/${user.id}`);
 
-  if (parsed.data.role === 'user' && await isLastAdmin(user.id)) {
+  if (parsed.data.role !== 'admin' && await isLastAdmin(user.id)) {
     return renderAccount(req, res, user, { roleError: 'Cannot remove the last remaining admin.' }, 400);
   }
 

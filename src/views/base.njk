@@ -12,11 +12,11 @@
     <a href="/"><strong>{{ siteName }}</strong></a>
     <div class="nav-links">
       {% if currentUser %}
-        <a href="/companies/new">Add company</a>
+        {% if canAddCompany(currentUser) %}<a href="/companies/new">Add company</a>{% endif %}
         {% if canUseImportPage(currentUser) %}<a href="/import">Import</a>{% endif %}
         <a href="/account/favorites">Favourites</a>
         <a href="/account/reviews">My reviews</a>
-        <a href="/invites">Invite</a>
+        {% if canInvite(currentUser) %}<a href="/invites">Invite</a>{% endif %}
         {% if currentUser.role == 'admin' %}<a href="/admin">Admin</a>{% endif %}
         <a href="/users/{{ currentUser.id }}" class="tag">{{ currentUser.displayName or currentUser.email }}</a>
         <form method="post" action="/logout" class="inline-form">

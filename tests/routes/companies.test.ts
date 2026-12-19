@@ -8,6 +8,7 @@ import {
 } from '../helpers/http.js';
 import { saveVisibility } from '../../src/lib/visibility.js';
 import { SITE_NAME } from '../../src/config/site.js';
+import type { Role } from '../../src/config/company-attributes.js';
 
 let baseUrl: string;
 let close: () => Promise<void>;
@@ -22,7 +23,7 @@ after(async () => {
   await close();
 });
 
-async function signedIn(role: 'user' | 'admin' = 'user') {
+async function signedIn(role: Role = 'editor') {
   const user = await createUser({ role });
   const client = new TestClient(baseUrl);
   await client.login(user.email, TEST_PASSWORD);
@@ -226,7 +227,7 @@ describe('sorting', () => {
     assert.deepEqual(await sorted(anon, 'sort=rating&order=asc'), ['sortable A', 'Sortable B', 'Sortable C']);
     assert.deepEqual(await sorted(anon, 'sort=ratingCount&order=desc'), ['sortable A', 'Sortable B', 'Sortable C']);
 
-    saveVisibility({ reviews: 'user' });
+    saveVisibility({ reviews: 'contributor' });
     try {
       for (const sort of ['rating', 'ratingCount']) {
         assert.deepEqual(await sorted(anon, `sort=${sort}&order=desc`), ['Sortable C', 'Sortable B', 'sortable A'],

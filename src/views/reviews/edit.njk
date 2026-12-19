@@ -8,7 +8,7 @@
 
 <form method="post" action="/companies/{{ company.id }}/reviews/{{ review.id }}" class="card">
   <input type="hidden" name="_csrf" value="{{ csrfToken }}">
-  {{ m.reviewVisibilityNote(reviewVisibility) }}
+  {{ m.reviewVisibilityNote(reviewVisibility, nameVisibility, currentUser) }}
   {{ m.starRatingInput(review.rating) }}
   <label>When did you go through this process?
     <input class="input" type="date" name="jobProcessDate" value="{{ review.jobProcessDate | isoDate }}">

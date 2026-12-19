@@ -2,15 +2,16 @@ import { test, describe, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
 import { applyMigrations } from '../helpers/db.js';
-import { db } from '../../src/db/client.js';
+import { db, rawSqlite } from '../../src/db/client.js';
 import { users, companies, reviews, favorites } from '../../src/db/schema.js';
 import { isLastAdmin } from '../../src/routes/account.js';
+import type { Role } from '../../src/config/company-attributes.js';
 
 before(async () => {
   await applyMigrations();
 });
 
-async function makeUser(email: string, role: 'user' | 'admin' = 'user') {
+async function makeUser(email: string, role: Role = 'editor') {
   const [user] = await db.insert(users).values({ email, displayName: 'Test User', role, createdAt: new Date() }).returning();
   return user;
 }
@@ -100,10 +101,20 @@ describe('account deletion cascade behavior', () => {
   });
 });
 
+describe('the default role', () => {
+  test('an account added without a role is a contributor, whether drizzle or plain SQL adds it', async () => {
+    const [viaDrizzle] = await db.insert(users).values({ email: 'no-role@example.com', createdAt: new Date() }).returning();
+    assert.equal(viaDrizzle.role, 'contributor');
+
+    rawSqlite.prepare('INSERT INTO users (email, created_at) VALUES (?, ?)').run('no-role-sql@example.com', Date.now());
+    assert.equal((await db.query.users.findFirst({ where: eq(users.email, 'no-role-sql@example.com') }))?.role, 'contributor');
+  });
+});
+
 describe('isLastAdmin', () => {
   test('returns true when there is exactly one admin', async () => {
     // Isolated by using globally-unique emails — this test file's other tests
-    // only ever create plain 'user' role accounts, so this is the only admin
+    // only ever create editor accounts, so this is the only admin
     // unless a previous test created one.
     const admin = await makeUser('sole-admin@example.com', 'admin');
     assert.equal(await isLastAdmin(admin.id), true);
@@ -116,7 +127,7 @@ describe('isLastAdmin', () => {
   });
 
   test('returns false for a regular user regardless of admin count', async () => {
-    const user = await makeUser('not-an-admin@example.com', 'user');
+    const user = await makeUser('not-an-admin@example.com', 'editor');
     assert.equal(await isLastAdmin(user.id), false);
   });
 });

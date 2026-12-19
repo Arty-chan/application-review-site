@@ -6,6 +6,7 @@ import { app } from '../../src/app.js';
 import { db } from '../../src/db/client.js';
 import { users, regions, countries, industries } from '../../src/db/schema.js';
 import { hashPassword } from '../../src/lib/passwords.js';
+import type { Role } from '../../src/config/company-attributes.js';
 
 // HTTP-level test support: the real app (every middleware, CSRF and sessions
 // included) on a random port, driven with fetch. Each test file runs in its own
@@ -95,13 +96,13 @@ export const TEST_PASSWORD = 'test-password-123';
 let userCounter = 0;
 
 /** Inserts an activated account directly, skipping the invite flow. */
-export async function createUser(opts: { role?: 'user' | 'admin'; displayName?: string } = {}) {
+export async function createUser(opts: { role?: Role; displayName?: string } = {}) {
   userCounter += 1;
   const [user] = await db.insert(users).values({
     email: `user${userCounter}@example.test`,
     passwordHash: await hashPassword(TEST_PASSWORD),
     displayName: opts.displayName ?? `Test User ${userCounter}`,
-    role: opts.role ?? 'user',
+    role: opts.role ?? 'editor',
     createdAt: new Date(),
   }).returning();
   return user;

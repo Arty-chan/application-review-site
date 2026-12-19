@@ -115,7 +115,7 @@ CREATE TABLE `users` (
 	`pending_email` text,
 	`password_hash` text,
 	`display_name` text,
-	`role` text DEFAULT 'user' NOT NULL,
+	`role` text DEFAULT 'contributor' NOT NULL,
 	`notify_on_flags` integer DEFAULT true NOT NULL,
 	`invited_by` integer,
 	`created_at` integer NOT NULL,

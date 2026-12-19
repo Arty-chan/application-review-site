@@ -8,6 +8,10 @@
  *   shown on each company as the number of reviewers who reported it.
  * - reviewsSetting: who can read the reviews themselves.
  * - companyNotesSetting: who can read each company's free-text notes.
+ * - addCompaniesSetting: who can add companies.
+ * - memberNamesSetting: who can see members' names, on reviews and on who last
+ *   updated each company.
+ * - invitingSetting: who can invite people.
  * - importPageSetting, exportSetting: who can use the Import page, and export
  *   companies from it.
  *
@@ -24,26 +28,43 @@
  * company form only shows and saves the attributes its editor can see.
  */
 
-/** Who can see something, as offered on the Admin page. */
+import { roles } from '../db/schema.js';
+
+export type Role = typeof roles[number];
+
+/** Who can see something, as offered on the Admin page: everyone, or the lowest
+ * role that can — every role after it in `roles` can too. In that order, from
+ * the most people to the fewest. */
 export const visibilityLevels = [
   { value: 'public', label: 'Everyone' },
-  { value: 'user', label: 'Signed-in members' },
-  { value: 'admin', label: 'Admins only' },
-] as const;
+  { value: 'contributor', label: 'Contributor' },
+  { value: 'editor', label: 'Editor' },
+  { value: 'admin', label: 'Admin' },
+] as const satisfies readonly { value: 'public' | Role; label: string }[];
 
 export type Visibility = typeof visibilityLevels[number]['value'];
 
 /** The signed-in user, or null/undefined for an anonymous visitor. */
-export type Viewer = { role: 'user' | 'admin' } | null | undefined;
+export type Viewer = { role: Role } | null | undefined;
+
+/** Whether the viewer is signed in with this role or a higher one. */
+export function hasRole(viewer: Viewer, role: Role): boolean {
+  return !!viewer && roles.indexOf(viewer.role) >= roles.indexOf(role);
+}
 
 export function isAdmin(viewer: Viewer): boolean {
-  return viewer?.role === 'admin';
+  return hasRole(viewer, 'admin');
 }
 
 export function canView(visibility: Visibility, viewer: Viewer): boolean {
-  if (visibility === 'public') return true;
-  if (visibility === 'user') return !!viewer;
-  return isAdmin(viewer);
+  return visibility === 'public' || hasRole(viewer, visibility);
+}
+
+/** Whether visibility a lets in nobody that b doesn't: the same level, or a
+ * later one in visibilityLevels. */
+export function isAtLeast(a: Visibility, b: Visibility): boolean {
+  const order: Visibility[] = visibilityLevels.map((l) => l.value);
+  return order.indexOf(a) >= order.indexOf(b);
 }
 
 /** Anything whose visibility admins can set. Every key is unique across all of them. */
@@ -61,7 +82,8 @@ export interface VisibilitySettingDef {
 
 export interface CompanyAttributeDef extends VisibilitySettingDef {
   /** Matches the corresponding column name on companies in src/db/schema.ts.
-   * Its visibility also decides who can see and change it on the company form. */
+   * The company form and the Import page only show and save it for people who
+   * can see it. */
   key:
     | 'hiresRemote'
     | 'listsSalary'
@@ -85,7 +107,7 @@ export const companyAttributes: CompanyAttributeDef[] = [
   {
     key: 'activelyHiring',
     label: 'Actively hiring',
-    helpText: 'Criteria: 5+ roles currently open',
+    helpText: 'Criteria: Yes: 5+ roles open, No: 0 open',
     defaultVisibility: 'public',
     filter: 'require',
   },
@@ -122,49 +144,88 @@ export const reviewReports: ReviewReportDef[] = [
 
 // ---------- Company notes ----------
 
-/** Who can read each company's free-text notes — and, since they're on the
- * company form, who can see and change them there. */
+/** Who can read each company's free-text notes. The company form and the
+ * Import page only show and save them for people who can see them. */
 export const companyNotesSetting: VisibilitySettingDef = {
   key: 'generalNotes', // the notes' column on companies in src/db/schema.ts
   label: 'Notes',
-  helpText: "The notes on each company's page, and the notes field on the company form.",
-  defaultVisibility: 'user',
+  helpText: "The notes on each company's page. People who can add or edit companies can only write or change notes if they can see them.",
+  defaultVisibility: 'contributor',
 };
 
-// ---------- Pages ----------
+/** The levels offered for something only signed-in people can do. */
+const signedInLevels: Visibility[] = ['contributor', 'editor', 'admin'];
 
-/** Who can use the Import page, to bulk-add companies from CSV — never anyone
- * signed out. */
+/** Who can add a company, with the Add company form. Editing a company is
+ * always for editors and up, whatever this is set to. */
+export const addCompaniesSetting: VisibilitySettingDef = {
+  key: 'addCompanies',
+  label: 'Adding companies',
+  helpText: 'Adding a company with the Add company form. Editing companies is always for editors and admins.',
+  defaultVisibility: 'editor',
+  levels: signedInLevels,
+};
+
+// ---------- Members ----------
+
+/** Who can send invites. Whoever can chooses the new member's role: their own,
+ * or a lower one (see src/routes/invites.ts). */
+export const invitingSetting: VisibilitySettingDef = {
+  key: 'inviting',
+  label: 'Inviting people',
+  helpText: 'Sending invites from the Invite page. Whoever can invite chooses the new member\'s role: their own, or a lower one.',
+  defaultVisibility: 'contributor',
+  levels: signedInLevels,
+};
+
+// ---------- Import and export ----------
+
+/** Who can use the Import page, to bulk-add companies from CSV — so it can't be
+ * set to more people than adding companies is (checked when the Admin page saves). */
 export const importPageSetting: VisibilitySettingDef = {
   key: 'importPage',
   label: 'Import page',
-  helpText: 'Bulk-adding companies from CSV.',
+  helpText: 'Bulk-adding companies from CSV (so it can\'t be open to more people than Adding companies). Filling in the details of companies already listed is always for editors and admins.',
   defaultVisibility: 'admin',
-  levels: ['user', 'admin'],
+  levels: signedInLevels,
 };
 
-/** Who can export every company as CSV, from the Import page — never anyone
- * signed out. Each person's export leaves out what they can't see. */
+/** Who can export every company as CSV, from the Import page — so it can't be
+ * set to more people than that page is (checked when the Admin page saves).
+ * Each person's export leaves out what they can't see. */
 export const exportSetting: VisibilitySettingDef = {
   key: 'exportCompanies',
   label: 'Export companies',
-  helpText: 'Downloading every company as CSV, from the Import page (so members need that page too). Leaves out what the person exporting can\'t see.',
+  helpText: 'Downloading every company as CSV, from the Import page (so it can\'t be open to more people than that page). Leaves out what the person exporting can\'t see.',
   defaultVisibility: 'admin',
-  levels: ['user', 'admin'],
+  levels: signedInLevels,
 };
 
 // ---------- Reviews ----------
 
 /** Who can read reviews: their text and star ratings, each company's average
- * rating, and sorting the search by rating. Anyone signed in can still write one
- * — this only limits who reads them. Reviewers' display names are a separate,
- * fixed rule: signed-in users only (see MASKED_NAME). */
+ * rating, and sorting the search by rating. Anyone signed in can still write one,
+ * and always sees their own (to edit or delete it) — this only limits who reads
+ * other people's. Reviewers' display names have their own setting:
+ * memberNamesSetting. */
 export const reviewsSetting: VisibilitySettingDef = {
   key: 'reviews',
   label: 'Reviews and ratings',
-  helpText: 'Review text and stars, company averages, and sorting by rating. Reviewers\' names are always for signed-in members only.',
+  helpText: 'Review text and stars, company averages, and sorting by rating. Everyone always sees their own review. Reviewers\' names have their own setting: Names.',
   defaultVisibility: 'public',
 };
 
-/** Shown in place of a reviewer's display name to anyone not signed in. */
+/** Who can see members' display names: reviewers' names on their reviews, and
+ * who last updated each company. Anyone else sees MASKED_NAME in place of a
+ * reviewer's name, and no name at all for the company — except that everyone
+ * always sees their own name. */
+export const memberNamesSetting: VisibilitySettingDef = {
+  key: 'memberNames',
+  label: 'Names',
+  helpText: `Reviewers' names on their reviews, and who last updated each company. Anyone else sees "[Masked]" in place of a reviewer's name. Everyone always sees their own name.`,
+  defaultVisibility: 'contributor',
+};
+
+/** Shown in place of a reviewer's display name to anyone memberNamesSetting
+ * doesn't let see it, other than the reviewer. */
 export const MASKED_NAME = '[Masked]';

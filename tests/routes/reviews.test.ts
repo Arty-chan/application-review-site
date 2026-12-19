@@ -5,6 +5,7 @@ import { db } from '../../src/db/client.js';
 import { companies, reviews, reviewFlags, users } from '../../src/db/schema.js';
 import { startServer, TestClient, createUser, resultNames, TEST_PASSWORD } from '../helpers/http.js';
 import { saveVisibility } from '../../src/lib/visibility.js';
+import type { Role } from '../../src/config/company-attributes.js';
 
 let baseUrl: string;
 let close: () => Promise<void>;
@@ -17,7 +18,7 @@ before(async () => {
   // One signed-in client per role, shared across tests (the login rate limiter
   // allows 10 attempts per window, so tests don't each log in from scratch).
   [author, otherUser, admin] = await Promise.all([
-    signIn('user'), signIn('user'), signIn('admin'),
+    signIn('contributor'), signIn('contributor'), signIn('admin'),
   ]);
 });
 
@@ -25,7 +26,7 @@ after(async () => {
   await close();
 });
 
-async function signIn(role: 'user' | 'admin') {
+async function signIn(role: Role) {
   const user = await createUser({ role });
   const client = new TestClient(baseUrl);
   await client.login(user.email, TEST_PASSWORD);
@@ -93,7 +94,7 @@ describe('writing reviews', () => {
     const company = await makeCompany();
     await postReview(author, company.id, { rating: '8', comment: 'Members only comment' });
 
-    saveVisibility({ reviews: 'user' });
+    saveVisibility({ reviews: 'contributor' });
     try {
       const detail = await new TestClient(baseUrl).get(`/companies/${company.id}`);
       assert.doesNotMatch(detail.text, /Members only comment/);

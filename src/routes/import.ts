@@ -10,7 +10,7 @@ import { requireLevel, type CurrentUser } from '../middleware/auth.js';
 import { getRegionTree, descendantCountryCodes, type RegionTreeNode } from '../lib/regions.js';
 import { visibilityOf, canViewSetting, visibleAttributes } from '../lib/visibility.js';
 import {
-  companyAttributes, importPageSetting, exportSetting, companyNotesSetting,
+  companyAttributes, importPageSetting, exportSetting, companyNotesSetting, hasRole,
 } from '../config/company-attributes.js';
 import { normalizeUrl, registrableDomain } from '../lib/domain.js';
 import { saveCompany, companyFormValues } from './companies.js';
@@ -19,11 +19,12 @@ export const importRouter = Router();
 
 // The Import page: bulk-adds companies from pasted CSV — a header row naming
 // the columns, then one company per row. A row whose website matches a company
-// already here fills in that company's blanks instead (see fillBlanks). Each row is turned into the same fields
-// the add-company form submits and saved with saveCompany() — so imported
-// companies are validated and saved exactly like ones added by hand, each row in
-// its own transaction. Admins can also export every company there, in the same
-// columns.
+// already here fills in that company's blanks instead (see fillBlanks) — for
+// editors and up, who can edit companies; anyone else's is skipped. Each row is
+// turned into the same fields the add-company form submits and saved with
+// saveCompany() — so imported companies are validated and saved exactly like
+// ones added by hand, each row in its own transaction. Whoever the Admin page
+// allows can also export every company there, in the same columns.
 
 /** A company with what the export needs alongside it. */
 interface ExportRow {
@@ -217,6 +218,12 @@ export async function importCompanies(csv: string, user: CurrentUser): Promise<I
       continue;
     }
 
+    // Filling in a company's blanks is editing it, which is for editors and up
+    // whoever the Import page is open to.
+    if (!hasRole(user, 'editor')) {
+      results.push({ name: existing.name, status: 'failed', error: 'Already here, and only editors and admins can fill in its details.' });
+      continue;
+    }
     const { filled, updated } = fillBlanks(await companyFormValues(existing), row, prepared.form, columns);
     if (updated.length === 0) {
       results.push({ name: existing.name, status: 'unchanged', id: existing.id });
@@ -272,7 +279,7 @@ const requireExportAccess = requireLevel(() => visibilityOf(exportSetting));
 
 function renderImportPage(res: Response, user: CurrentUser, outcome?: ImportOutcome) {
   res.status(outcome && 'error' in outcome ? 400 : 200).render('companies/import', {
-    csvColumns, headerRow, csvImport: outcome, canExport: canViewSetting(exportSetting, user),
+    csvColumns, headerRow, csvImport: outcome, canExport: canViewSetting(exportSetting, user), canFillIn: hasRole(user, 'editor'),
   });
 }
 

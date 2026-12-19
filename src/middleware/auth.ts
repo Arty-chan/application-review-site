@@ -30,8 +30,8 @@ export async function attachUser(req: Request, res: Response, next: NextFunction
   next();
 }
 
-/** Lets through only the signed-in users a visibility level admits ('user' or
- * 'admin'): anyone signed out goes to the login page, anyone else gets a 403.
+/** Lets through only the signed-in users a visibility level admits (a role, or
+ * any higher one): anyone signed out goes to the login page, anyone else gets a 403.
  * Pass a function for a level that's an admin setting, so each request reads
  * the current one. */
 export function requireLevel(level: Visibility | (() => Visibility)) {
@@ -44,7 +44,9 @@ export function requireLevel(level: Visibility | (() => Visibility)) {
   };
 }
 
-export const requireAuth = requireLevel('user');
+/** Anyone signed in: contributor is the lowest role. */
+export const requireAuth = requireLevel('contributor');
+export const requireEditor = requireLevel('editor');
 export const requireAdmin = requireLevel('admin');
 
 /** Must be the user identified by the :id param, or an admin acting on anyone's

@@ -1,7 +1,8 @@
 import { db, transaction } from '../db/client.js';
 import { visibilitySettings } from '../db/schema.js';
 import {
-  canView, companyAttributes, reviewReports, reviewsSetting, companyNotesSetting, importPageSetting, exportSetting,
+  canView, companyAttributes, reviewReports, reviewsSetting, companyNotesSetting,
+  addCompaniesSetting, memberNamesSetting, invitingSetting, importPageSetting, exportSetting,
   type Visibility, type Viewer, type VisibilitySettingDef,
 } from '../config/company-attributes.js';
 
@@ -14,7 +15,7 @@ import {
 export const visibilityGroups: { name: string; note?: string; settings: VisibilitySettingDef[] }[] = [
   {
     name: 'Reviews',
-    settings: [reviewsSetting],
+    settings: [reviewsSetting, memberNamesSetting],
   },
   {
     name: 'Review reports',
@@ -23,15 +24,20 @@ export const visibilityGroups: { name: string; note?: string; settings: Visibili
   },
   {
     name: 'Companies',
-    settings: [companyNotesSetting],
+    note: 'Editors and Admins can edit companies.',
+    settings: [addCompaniesSetting, companyNotesSetting],
   },
   {
     name: 'Company attributes',
-    note: 'The value on companies and search results, the search filter, and who can see and change it on the company form.',
+    note: 'The value on companies and search results, and the search filter. People who can add or edit companies can only set the ones they can see.',
     settings: companyAttributes,
   },
   {
-    name: 'Pages',
+    name: 'Members',
+    settings: [invitingSetting],
+  },
+  {
+    name: 'Import and export',
     settings: [importPageSetting, exportSetting],
   },
 ];

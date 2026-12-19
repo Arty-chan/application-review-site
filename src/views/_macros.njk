@@ -59,15 +59,27 @@
   {% if meta.ratingCount > 0 %}<p class="rating">{{ ratingSummary(meta) }}</p>{% endif %}
 {% endmacro %}
 
-{# Who a visibility level (set on the Admin page) lets see something — finishes "visible to …". #}
-{% macro visibleTo(visibility) %}{% if visibility == 'public' %}everyone{% elif visibility == 'user' %}signed-in members only{% else %}admins only{% endif %}{% endmacro %}
+{# Who a visibility level (set on the Admin page) lets in — finishes "only … can see it". #}
+{% macro whoCan(visibility) %}{% if visibility == 'contributor' %}signed-in members{% elif visibility == 'editor' %}editors and admins{% else %}admins{% endif %}{% endmacro %}
 
-{# On the review forms: who will be able to read the review (set on the Admin page). #}
-{% macro reviewVisibilityNote(visibility) %}
+{# The same, adding "you" for someone the level leaves out: they still see their
+   own review, and their own name. #}
+{% macro whoCanWithYou(visibility, you) %}{% if hasRole(you, visibility) %}{{ whoCan(visibility) }}{% elif visibility == 'admin' %}you and admins{% else %}you, editors and admins{% endif %}{% endmacro %}
+
+{# The same as whoCan — finishes "visible to …". #}
+{% macro visibleTo(visibility) %}{% if visibility == 'public' %}everyone{% else %}{{ whoCan(visibility) }} only{% endif %}{% endmacro %}
+
+{# On the review forms: who will be able to read the review, and who its
+   writer's name (both set on the Admin page). The name only ever shows with the
+   review, so it's mentioned only when fewer people can see it than the review.
+   The writer always sees their own review and name, so they're named too when
+   a setting leaves them out. #}
+{% macro reviewVisibilityNote(visibility, nameVisibility, writer) %}
+  {%- set nameHidden = not isAtLeast(visibility, nameVisibility) -%}
   <p class="note">
-    {%- if visibility == 'public' %}Your review will be public, but only signed-in members can see your display name.
-    {%- elif visibility == 'user' %}Only signed-in members can see your review.
-    {%- else %}Only admins can see your review.{% endif -%}
+    {%- if visibility == 'public' %}Your review will be public{% else %}Only {{ whoCanWithYou(visibility, writer) }} can see your review{% endif -%}
+    {%- if nameHidden %}{{ ', but' if visibility == 'public' else ', and' }} only {{ whoCanWithYou(nameVisibility, writer) }} can see your display name
+    {%- elif visibility == 'public' %}, with your display name{% endif %}.
   </p>
 {% endmacro %}
 

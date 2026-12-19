@@ -7,7 +7,10 @@ import { requireAdmin } from '../middleware/auth.js';
 import { hashPassword } from '../lib/passwords.js';
 import { newPasswordField, displayNameField, emailField, roleField } from '../lib/account-fields.js';
 import { visibilityGroups, currentVisibility, saveVisibility } from '../lib/visibility.js';
-import { visibilityLevels, type VisibilitySettingDef } from '../config/company-attributes.js';
+import {
+  visibilityLevels, isAtLeast, addCompaniesSetting, importPageSetting, exportSetting,
+  type Visibility, type VisibilitySettingDef,
+} from '../config/company-attributes.js';
 import {
   industryNameField, industriesWithCounts, renameIndustry, mergeIndustry, deleteIndustry,
 } from '../lib/industries.js';
@@ -24,14 +27,15 @@ adminRouter.post('/companies/:id/delete', requireAdmin, async (req, res) => {
 // ---------- The Admin page ----------
 //
 // One page with a section for each admin tool, stacked like the account page:
-// flags, adding a user, who can see what, and industries. Each section's form
+// flags, adding a user, who can see and do what, and industries. Each section's form
 // posts to its own route below, which shows the page again with that section's
 // outcome (the form's action ends in the section's #id, so the browser scrolls
 // back to it).
 
 interface SectionOutcomes {
   addUser?: { error: string; values: Record<string, unknown> };
-  settings?: { message?: string; error?: string };
+  /** values: the choices just submitted, shown again in place of the saved ones. */
+  settings?: { message?: string; error?: string; values?: Record<string, Visibility> };
   industryError?: string;
 }
 
@@ -48,7 +52,7 @@ async function renderAdminPage(res: Response, outcomes: SectionOutcomes = {}, st
       flaggedByUser: true,
     },
   });
-  const visibility = currentVisibility();
+  const visibility = new Map([...currentVisibility(), ...Object.entries(outcomes.settings?.values ?? {})]);
 
   res.status(status).render('admin/index', {
     openFlags: flags.filter((f) => f.status === 'open'),
@@ -58,7 +62,7 @@ async function renderAdminPage(res: Response, outcomes: SectionOutcomes = {}, st
       settings: group.settings.map((s) => ({ ...s, visibility: visibility.get(s.key), options: levelsFor(s) })),
     })),
     industries: industriesWithCounts(),
-    addUser: { values: { role: 'user' } },
+    addUser: { values: { role: 'contributor' } },
     ...outcomes,
   });
 }
@@ -119,6 +123,20 @@ adminRouter.post('/admin/users/new', requireAdmin, async (req, res) => {
   res.redirect(`/users/${user.id}`);
 });
 
+// Settings that can't be open to more people than another one, and why.
+const narrowerThan: { setting: VisibilitySettingDef; than: VisibilitySettingDef; error: string }[] = [
+  {
+    setting: importPageSetting,
+    than: addCompaniesSetting,
+    error: "The Import page can't be open to more people than Adding companies, since importing adds companies.",
+  },
+  {
+    setting: exportSetting,
+    than: importPageSetting,
+    error: "Export companies can't be open to more people than the Import page, since exporting is done from there.",
+  },
+];
+
 // One dropdown per setting, each one of the levels offered for it.
 const settingsSchema = z.object(Object.fromEntries(
   visibilityGroups.flatMap((g) => g.settings).map((s) => [s.key, z.enum(levelsFor(s).map((l) => l.value))]),
@@ -127,6 +145,14 @@ const settingsSchema = z.object(Object.fromEntries(
 adminRouter.post('/admin/settings', requireAdmin, async (req, res) => {
   const parsed = settingsSchema.safeParse(req.body);
   if (!parsed.success) return renderAdminPage(res, { settings: { error: 'Choose who can see each setting.' } }, 400);
+  // Shown with the choices just made, so they can be fixed rather than made
+  // again — but none of them saved.
+  const errors = narrowerThan
+    .filter((rule) => !isAtLeast(parsed.data[rule.setting.key], parsed.data[rule.than.key]))
+    .map((rule) => rule.error);
+  if (errors.length) {
+    return renderAdminPage(res, { settings: { error: ['Nothing was saved.', ...errors].join(' '), values: parsed.data } }, 400);
+  }
   saveVisibility(parsed.data);
   await renderAdminPage(res, { settings: { message: 'Settings saved.' } });
 });
