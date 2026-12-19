@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.claude/
 
 # Real environment config — never commit it. Covers variants like .env.production
 # too; .env.example is the template that stays in the repo.

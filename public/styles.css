@@ -5,6 +5,8 @@
   --color-accent: #2f6f4f;
   --color-star: #e0a800;
   --color-bg: #ffffff;
+  --color-danger: #b3261e;
+  --space-xs: 0.25rem;
   --space-sm: 0.5rem;
   --space-md: 1rem;
   --space-lg: 2rem;
@@ -122,7 +124,7 @@ textarea {
 /* Something people would want to avoid (anything the search can Exclude). */
 .tag-warning {
   background: #fbeaea;
-  color: #a3261f;
+  color: var(--color-danger);
 }
 
 .navbar {
@@ -158,7 +160,7 @@ textarea {
 
 /* A compact button, so Log out sits in the nav bar like the links around it. */
 .nav-links .btn {
-  padding: 0.25rem 0.75rem;
+  padding: var(--space-xs) 0.75rem;
 }
 
 .inline-form {
@@ -336,7 +338,7 @@ textarea {
 }
 
 .error {
-  color: #b3261e;
+  color: var(--color-danger);
 }
 
 label {
@@ -376,7 +378,7 @@ label {
 }
 
 .region-node {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-xs);
 }
 
 .region-name {
@@ -457,7 +459,7 @@ label {
 .star-toggle {
   background: none;
   border: none;
-  padding: 0 0.25rem;
+  padding: 0 var(--space-xs);
   margin: 0;
   font-size: 1.4rem;
   line-height: 1;
@@ -506,7 +508,7 @@ label {
 .pagination a,
 .pagination strong {
   min-width: 2rem;
-  padding: 0.25rem;
+  padding: var(--space-xs);
   text-align: center;
 }
 
@@ -525,7 +527,7 @@ label {
   font-size: 0.85rem;
   color: var(--color-muted);
   margin-top: 0;
-  margin-bottom: 2rem;
+  margin-bottom: var(--space-md);
 }
 
 /* See infoTip in _macros.njk. */
@@ -542,7 +544,7 @@ label {
   bottom: 100%;
   left: 50%;
   transform: translateX(-50%);
-  margin-bottom: 4px;
+  margin-bottom: var(--space-xs);
   width: max-content;
   max-width: 240px;
   padding: var(--space-sm);

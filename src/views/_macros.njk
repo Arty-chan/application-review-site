@@ -116,7 +116,7 @@
 #}
 {% macro regionPicker(node, selectedCountries, fieldName, ancestorPath='', depth=0) %}
   {% set path = (ancestorPath + ',' + node.id|string) if ancestorPath else node.id|string %}
-  <div class="region-node" style="margin-left: {{ depth * 16 }}px;">
+  <div class="region-node" style="margin-left: calc({{ depth }} * var(--space-md));">
     <div class="region-name">
       <strong>{{ node.name }}</strong>
       {% if node.countries.length or node.children.length %}
